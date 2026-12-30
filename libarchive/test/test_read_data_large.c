@@ -35,6 +35,7 @@
 #if defined(_WIN32) && !defined(__CYGWIN__)
 #define open _open
 #define close _close
+#define write _write
 #endif
 
 static char buff1[11000000];
@@ -113,7 +114,7 @@ DEFINE_TEST(test_read_data_large)
 
 static char sparse_buff[0x10000];	/* Holds the (small) stored archive. */
 static char sparse_data[FILE_SIZE];
-static char sparse_expected[FILE_SIZE];
+static char sparse_expected[1 + FILE_SIZE];
 
 /*
  * Regression test for archive_read_data_into_fd() extracting a sparse
@@ -144,8 +145,9 @@ DEFINE_TEST(test_read_data_into_fd_sparse)
 	 */
 	memset(sparse_data, 'a', sizeof(sparse_data));
 	memset(sparse_expected, 0, sizeof(sparse_expected));
-	memset(sparse_expected + 0x10000, 'a', 0x1000);
-	memset(sparse_expected + 0x80000, 'a', 0x1000);
+	sparse_expected[0] = 'h';
+	memset(sparse_expected + 1 + 0x10000, 'a', 0x1000);
+	memset(sparse_expected + 1 + 0x80000, 'a', 0x1000);
 
 	/* Create a sparse pax archive in memory. */
 	assert((a = archive_write_new()) != NULL);
@@ -179,6 +181,8 @@ DEFINE_TEST(test_read_data_into_fd_sparse)
 	fd = open("file", O_WRONLY | O_CREAT | O_BINARY, 0644);
 	assert(fd >= 0);
 
+	/* Start after a header, like the second entry of "bsdtar -xO". */
+	assertEqualInt(1, write(fd, "h", 1));
 	assertEqualIntA(a, ARCHIVE_OK, archive_read_data_into_fd(a, fd));
 	close(fd);
 
@@ -189,8 +193,8 @@ DEFINE_TEST(test_read_data_into_fd_sparse)
 	 * The reconstructed file must match byte for byte: data regions
 	 * are 'a', every hole (including the trailing one) is zero.
 	 */
-	assertFileSize("file", FILE_SIZE);
-	assertFileContents(sparse_expected, FILE_SIZE, "file");
+	assertFileSize("file", 1 + FILE_SIZE);
+	assertFileContents(sparse_expected, 1 + FILE_SIZE, "file");
 }
 
 /*
