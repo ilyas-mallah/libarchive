@@ -49,7 +49,7 @@
  * This implementation minimizes copying of data and is sparse-file aware.
  */
 static int
-pad_to(struct archive *a, int fd, int can_lseek,
+pad_to(struct archive *a, int fd, int can_lseek, int64_t fd_offset,
     char **nulls, int64_t target_offset, int64_t actual_offset)
 {
 	const size_t nulls_size = 16384;
@@ -59,7 +59,7 @@ pad_to(struct archive *a, int fd, int can_lseek,
 	if (can_lseek) {
 		actual_offset = lseek(fd,
 		    target_offset - actual_offset, SEEK_CUR);
-		if (actual_offset != target_offset) {
+		if (actual_offset - fd_offset != target_offset) {
 			archive_set_error(a,
 			    actual_offset == -1 ? errno : ARCHIVE_ERRNO_MISC,
 			    "Seek error");
@@ -117,7 +117,7 @@ archive_read_data_into_fd(struct archive *a, int fd)
 	const void *buff;
 	size_t size, bytes_to_write;
 	ssize_t bytes_written;
-	int64_t fd_offset;
+	int64_t fd_offset = 0;
 	int64_t target_offset = 0;
 	int64_t actual_offset = 0;
 	int64_t declared_size;
@@ -158,7 +158,7 @@ archive_read_data_into_fd(struct archive *a, int fd)
 		}
 
 		if (target_offset > actual_offset) {
-			r = pad_to(a, fd, can_lseek, &nulls,
+			r = pad_to(a, fd, can_lseek, fd_offset, &nulls,
 			    target_offset, actual_offset);
 			if (r != ARCHIVE_OK)
 				break;
@@ -195,10 +195,10 @@ archive_read_data_into_fd(struct archive *a, int fd)
 			target_offset = declared_size;
 		if (target_offset > actual_offset) {
 			/* A seek doesn't extend a file. Write the last byte. */
-			r2 = pad_to(a, fd, can_lseek, &nulls,
+			r2 = pad_to(a, fd, can_lseek, fd_offset, &nulls,
 			    target_offset - 1, actual_offset);
 			if (r2 == ARCHIVE_OK)
-				r2 = pad_to(a, fd, 0, &nulls,
+				r2 = pad_to(a, fd, 0, fd_offset, &nulls,
 				    target_offset, target_offset - 1);
 			if (r2 != ARCHIVE_OK)
 				r = r2;
